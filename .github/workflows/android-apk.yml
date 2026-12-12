@@ -22,11 +22,9 @@ jobs:
         run: |
           Z=$(ls *.zip 2>/dev/null | head -1 || true)
           if [ ! -d mobile ] && [ -n "$Z" ]; then
-            echo "Zip bulundu: $Z → açılıyor"
             unzip -q -o "$Z" -d _paket
             SRC=$(dirname "$(find _paket -type d -name mobile | head -1)")
             cp -r "$SRC"/. .
-            ls
           fi
           if [ ! -d mobile ]; then echo "::error::mobile klasörü bulunamadı."; exit 1; fi
 
@@ -41,7 +39,11 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK hazırla
+        working-directory: .
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Paketleri kur
         run: npm ci
