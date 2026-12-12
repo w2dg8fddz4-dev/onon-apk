@@ -1,0 +1,73 @@
+
+# ONON Android uygulamasını (APK) GitHub'da ücretsiz ve otomatik derler.
+# Kullanım: GitHub'da Actions sekmesi → "Android APK derle" → "Run workflow".
+#
+# İki mod:
+#  - Sunucu adresi BOŞ bırakılırsa: DEMO APK. Claude'daki tıklanabilir demo uygulamanın içine gömülür;
+#    sunucu ve internet gerekmez, veriler telefonda saklanır.
+#  - Sunucu adresi girilirse (veya repo değişkeni APP_URL tanımlıysa): GERÇEK uygulama o sunucuya bağlanır.
+name: Android APK derle
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Sunucu adresi (DEMO APK için BOŞ bırakın)"
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Paketleri kur
+        run: npm ci
+
+      - name: Uygulama modunu ayarla
+        env:
+          APP_URL: ${{ github.event.inputs.app_url || vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "Sunucu adresi yok → DEMO APK derleniyor"
+            (cd .. && python3 demo/build.py)
+            node demo-modu.js
+            echo "APK_NAME=ONON-demo" >> "$GITHUB_ENV"
+          else
+            node sunucu-adresi-ayarla.js "$APP_URL"
+            echo "APK_NAME=ONON" >> "$GITHUB_ENV"
+          fi
+
+      - name: Android projesini güncelle
+        run: npx cap sync android
+
+      - name: APK derle
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../../apk-cikti
+          cp app/build/outputs/apk/debug/app-debug.apk "../../apk-cikti/${APK_NAME}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ONON-android-apk
+          path: apk-cikti/*.apk
+          
